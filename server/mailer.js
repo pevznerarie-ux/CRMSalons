@@ -13,422 +13,299 @@ function transporter() {
 }
 
 async function sendMail(opts) {
+  // Mode test : aucun envoi, l'email est écrit en fichier HTML pour relecture
+  if (process.env.MAIL_OUTBOX) {
+    const fs = require('fs'), path = require('path');
+    fs.mkdirSync(process.env.MAIL_OUTBOX, { recursive: true });
+    const slug = String(opts.subject || 'mail').normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 50);
+    const file = path.join(process.env.MAIL_OUTBOX, `${Date.now()}-${slug}.html`);
+    const pj = (opts.attachments || []).map(a => a.filename).join(', ');
+    fs.writeFileSync(file, `<!-- À : ${opts.to} | Objet : ${opts.subject}${pj ? ` | PJ : ${pj}` : ''} -->\n${opts.html || ''}`, 'utf8');
+    console.log(`✉️  [TEST] email non envoyé → ${path.basename(file)}  (à ${opts.to})`);
+    return { test: true, file };
+  }
   const t = transporter();
   if (!t) { console.warn('✉️  SMTP non configuré — email ignoré:', opts.subject); return { skipped: true }; }
   const org = getSetting('org_nom', "Salons d'Honneur Beth Menahem");
   return t.sendMail({ from: `"${org}" <${process.env.SMTP_USER}>`, ...opts });
 }
 
-// ─── Gabarit premium ──────────────────────────────────────────────────────────
-// Palette Beth Menahem: crème / or / dark
-// Typographie: Cinzel (titres), Cormorant Garamond (corps)
-// Compatible email clients (Gmail, Outlook, Apple Mail)
+// ─── Gabarit ──────────────────────────────────────────────────────────────────
+// Carte ivoire sur fond crème, logo centré, filets or. Polices avec repli sûr
+// (Georgia / Arial) car Gmail et Outlook ignorent les polices web.
+const C = { ink: '#221C14', text: '#3A3026', soft: '#7A6A58', mute: '#A39584', gold: '#B58B45', goldLt: '#C9A84C',
+            line: '#E9E0D1', cream: '#F7F2E8', page: '#EFE9DD', card: '#FFFDF9', green: '#2F6B4A' };
+const F = { serif: "Georgia,'Times New Roman',serif", sans: "'Helvetica Neue',Helvetica,Arial,sans-serif" };
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const baseUrl = () => (process.env.SERVER_URL || '').replace(/\/$/, '');
 
 function layout(inner, opts = {}) {
   const s = getSettings();
-  const org = s.org_nom || "Salons d'Honneur Beth Menahem";
-  const contact = [s.org_adresse, s.org_telephone, s.org_email].filter(Boolean).join('&nbsp; · &nbsp;');
+  const org = esc(s.org_nom || "Salons d'Honneur Beth Menahem");
+  const contact = [s.org_adresse, s.org_telephone, s.org_email].filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ');
   const subtitle = opts.subtitle || 'Salle de réception &amp; événements';
-
+  // Logotype (hébergé sur le site) ; repli en texte si l'adresse publique n'est pas connue
+  const hasLogo = (baseUrl() && !/localhost|127\.0\.0\.1/.test(baseUrl())) || process.env.MAIL_OUTBOX;
+  const brand = hasLogo
+    ? `<img src="${baseUrl()}/logo-mark.png" width="210" alt="${org}" style="display:block;margin:0 auto;border:0;width:210px;max-width:60%;height:auto">`
+    : `<div style="font-family:${F.serif};font-size:19px;letter-spacing:3px;text-transform:uppercase;color:${C.ink}">${org}</div>`;
   return `<!DOCTYPE html>
-<html lang="fr" xmlns:v="urn:schemas-microsoft-com:vml">
+<html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="x-apple-disable-message-reformatting">
-<!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
 <title>${org}</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&display=swap');
-* { box-sizing:border-box; }
-body { margin:0; padding:0; background:#EDE7DC; -webkit-text-size-adjust:100%; }
-a { color:#B58B45; text-decoration:none; }
+body{margin:0;padding:0;background:${C.page};-webkit-text-size-adjust:100%}
+a{color:${C.gold}}
+@media (max-width:620px){.bm-pad{padding:28px 22px!important}.bm-outer{padding:0!important}.bm-h1{font-size:21px!important}}
 </style>
 </head>
-<body style="margin:0;padding:32px 0;background:#EDE7DC;font-family:'Cormorant Garamond',Georgia,serif">
-<div style="max-width:620px;margin:0 auto">
+<body style="margin:0;padding:0;background:${C.page}">
+${opts.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.page};font-size:1px;line-height:1px">${esc(opts.preheader)}</div>` : ''}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${C.page}">
+<tr><td class="bm-outer" align="center" style="padding:32px 12px">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
 
-  <!-- ── Header ───────────────────────────────────────────────── -->
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#221C14">
-    <tr>
-      <td style="padding:36px 40px 0">
-        <!-- Logo row -->
-        <table width="100%" cellpadding="0" cellspacing="0" border="0">
-          <tr>
-            <td style="vertical-align:middle">
-              <p style="margin:0 0 4px;font-family:Cinzel,'Times New Roman',serif;font-size:20px;font-weight:700;color:#C9A84C;letter-spacing:2.5px;text-transform:uppercase">${org}</p>
-              <p style="margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:13px;color:rgba(181,139,69,.65);letter-spacing:1px">${subtitle}</p>
-            </td>
-            <td style="text-align:right;vertical-align:middle">
-              <div style="width:48px;height:48px;border-radius:50%;border:1.5px solid #C9A84C;background:#15100A;display:inline-block;text-align:center;line-height:48px;font-family:Cinzel,'Times New Roman',serif;font-size:15px;font-weight:700;color:#C9A84C;letter-spacing:1px">BM</div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-    <!-- Or rule -->
-    <tr>
-      <td style="padding:28px 0 0">
-        <div style="height:1px;background:linear-gradient(90deg,transparent 0%,#B58B45 20%,#C9A84C 50%,#B58B45 80%,transparent 100%)"></div>
-      </td>
-    </tr>
+    <tr><td align="center" style="padding:6px 20px 22px">
+      ${brand}
+      <div style="font-family:${F.serif};font-style:italic;font-size:13px;color:${C.gold};margin-top:${hasLogo ? 10 : 5}px">${subtitle}</div>
+    </td></tr>
+
+    <tr><td style="background:${C.card};border:1px solid ${C.line};border-top:3px solid ${C.gold};border-radius:6px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td class="bm-pad" style="padding:38px 42px;font-family:${F.sans};font-size:15px;line-height:1.65;color:${C.text}">
+          ${inner}
+          ${opts.internal ? '' : `
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:30px"><tr>
+            <td style="border-top:1px solid ${C.line};padding-top:18px;font-family:${F.serif};font-size:15px;color:${C.text}">
+              Bien cordialement,<br><span style="font-style:italic;color:${C.soft}">L'équipe ${org}</span>
+            </td></tr></table>`}
+        </td></tr></table>
+    </td></tr>
+
+    <tr><td align="center" style="padding:22px 20px 8px;font-family:${F.sans};font-size:12px;line-height:1.7;color:${C.mute}">
+      <span style="font-family:${F.serif};letter-spacing:2px;text-transform:uppercase;color:${C.soft}">${org}</span>
+      ${contact ? `<br>${contact}` : ''}
+    </td></tr>
   </table>
-
-  <!-- ── Body ─────────────────────────────────────────────────── -->
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FDFAF5">
-    <tr>
-      <td style="padding:36px 40px;color:#2A2117;font-family:'Cormorant Garamond',Georgia,serif;font-size:16px;line-height:1.7">
-        ${inner}
-      </td>
-    </tr>
-  </table>
-
-  <!-- ── Footer ───────────────────────────────────────────────── -->
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#221C14">
-    <tr>
-      <td style="padding:6px 0 0">
-        <div style="height:1px;background:linear-gradient(90deg,transparent,#B58B45 30%,#C9A84C 50%,#B58B45 70%,transparent)"></div>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:20px 40px 24px;text-align:center">
-        <p style="margin:0 0 6px;font-family:Cinzel,'Times New Roman',serif;font-size:11px;font-weight:700;color:#C9A84C;letter-spacing:2px;text-transform:uppercase">${org}</p>
-        <p style="margin:0;font-size:11.5px;color:rgba(181,139,69,.5);font-family:'Cormorant Garamond',Georgia,serif;font-style:italic">${contact}</p>
-      </td>
-    </tr>
-  </table>
-
-</div>
+</td></tr></table>
 </body></html>`;
 }
 
 // ─── Composants réutilisables ─────────────────────────────────────────────────
-
-// Ligne de tableau info
 const row = (k, v) => v ? `
   <tr>
-    <td style="padding:10px 14px;border-bottom:1px solid #E8E0D0;font-family:Cinzel,'Times New Roman',serif;font-size:10.5px;font-weight:700;color:#9A8878;letter-spacing:1.5px;text-transform:uppercase;width:36%;background:#F4EEE2;vertical-align:top">${k}</td>
-    <td style="padding:10px 14px;border-bottom:1px solid #E8E0D0;font-family:'Cormorant Garamond',Georgia,serif;font-size:15px;color:#2A2117;vertical-align:top">${v}</td>
+    <td style="padding:11px 0;border-bottom:1px solid ${C.line};font-family:${F.sans};font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:${C.mute};width:38%;vertical-align:top">${k}</td>
+    <td style="padding:11px 0;border-bottom:1px solid ${C.line};font-family:${F.sans};font-size:15px;color:${C.ink};vertical-align:top;text-align:right">${v}</td>
   </tr>` : '';
 
-// Tableau info
 const infoTable = (rows) => `
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #E8E0D0;border-collapse:collapse;margin:24px 0">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid ${C.line};margin:22px 0">
     ${rows}
   </table>`;
 
-// Badge référence
+const title = (t) => `<h1 class="bm-h1" style="margin:0 0 18px;font-family:${F.serif};font-weight:normal;font-size:24px;line-height:1.3;color:${C.ink}">${t}</h1>`;
+const para  = (t) => `<p style="margin:0 0 16px;font-family:${F.sans};font-size:15px;line-height:1.65;color:${C.text}">${t}</p>`;
+
 const refBadge = (ref) => `
-  <div style="background:#221C14;border-radius:2px;padding:16px 24px;text-align:center;margin:24px 0">
-    <p style="margin:0 0 4px;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:11px;color:rgba(181,139,69,.6);letter-spacing:1px">Référence</p>
-    <p style="margin:0;font-family:Cinzel,'Times New Roman',serif;font-size:22px;font-weight:700;color:#C9A84C;letter-spacing:4px">${ref}</p>
-  </div>`;
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 6px"><tr>
+    <td style="background:${C.cream};border:1px solid ${C.line};border-radius:4px;padding:7px 14px;font-family:${F.sans};font-size:12px;color:${C.soft}">
+      Référence &nbsp;<strong style="color:${C.ink};letter-spacing:1.5px">${ref}</strong>
+    </td></tr></table>`;
 
-// Séparateur or
 const ornament = () =>
-  `<div style="text-align:center;margin:28px 0;color:#B58B45;font-size:13px;letter-spacing:8px">◆ &nbsp; ◆ &nbsp; ◆</div>`;
+  `<div style="text-align:center;margin:26px 0 20px;color:${C.gold};font-size:11px;letter-spacing:10px">◆◆◆</div>`;
 
-// Bouton principal
+// Grand chiffre mis en avant (montant reçu, à régler…)
+const amountBox = (label, amount, sub = '') => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0"><tr>
+    <td align="center" style="background:${C.cream};border:1px solid ${C.line};border-radius:6px;padding:24px 16px">
+      <div style="font-family:${F.sans};font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:${C.mute}">${label}</div>
+      <div style="font-family:${F.serif};font-size:34px;color:${C.ink};margin-top:6px">${amount}</div>
+      ${sub ? `<div style="font-family:${F.sans};font-size:13px;color:${C.soft};margin-top:6px">${sub}</div>` : ''}
+    </td></tr></table>`;
+
+// Bouton principal (table = rendu fiable sous Outlook)
 const cta = (url, label) => `
-  <div style="text-align:center;margin:32px 0">
-    <a href="${url}" style="display:inline-block;background:#221C14;color:#C9A84C;font-family:Cinzel,'Times New Roman',serif;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-decoration:none;padding:18px 48px;border-radius:2px;border:1px solid rgba(181,139,69,.3)">
-      ${label}
-    </a>
-  </div>`;
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:28px auto"><tr>
+    <td align="center" style="background:${C.ink};border-radius:4px">
+      <a href="${url}" style="display:inline-block;padding:15px 34px;font-family:${F.sans};font-size:13px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#F3E3B5;text-decoration:none">${label}</a>
+    </td></tr></table>`;
 
-// Note (fond crème avec trait or)
 const note = (html) =>
-  `<div style="background:#F4EEE2;border-left:3px solid #B58B45;padding:14px 18px;border-radius:0 2px 2px 0;margin:20px 0;font-family:'Cormorant Garamond',Georgia,serif;font-size:14.5px;color:#6B5744;line-height:1.6">
-    ${html}
-  </div>`;
+  `<div style="background:${C.cream};border-left:3px solid ${C.gold};padding:13px 16px;margin:20px 0;font-family:${F.sans};font-size:13.5px;color:${C.soft};line-height:1.6">${html}</div>`;
 
-// Salutation
 const hello = (r) =>
-  `<p style="font-family:'Cormorant Garamond',Georgia,serif;font-size:18px;font-style:italic;color:#2A2117;margin:0 0 20px">
-    Bonjour <strong style="font-style:normal">${r.prenom} ${r.nom}</strong>,
-  </p>`;
+  `<p style="margin:0 0 16px;font-family:${F.serif};font-size:18px;color:${C.ink}">Bonjour ${esc(r.prenom)} ${esc(r.nom)},</p>`;
+
+const eventRows = (r) =>
+  row('Événement', esc(r.type_label)) + row('Date', fmtDate(r.date_evenement)) + row('Horaire', esc(r.slot_label)) + row('Salle', esc(r.space_label));
 
 // ─── Templates ───────────────────────────────────────────────────────────────
+const tel = () => getSetting('org_telephone') ? `, vous pouvez nous joindre au <strong>${esc(getSetting('org_telephone'))}</strong>` : ', nous restons à votre entière disposition';
 
 const tplConfirmDemande = (r) => layout(`
+  ${title('Votre demande est bien enregistrée')}
   ${hello(r)}
-  <p style="font-size:16px;color:#2A2117;margin:0 0 20px">
-    Nous avons bien reçu votre demande de réservation. Notre équipe vous contactera
-    très prochainement pour confirmer les détails de votre événement.
-  </p>
+  ${para('Nous vous remercions de l\'intérêt que vous portez à nos salons. Notre équipe étudie votre demande et vous recontactera très prochainement pour en préciser les détails.')}
   ${refBadge(r.reference)}
-  ${infoTable(
-    row('Événement', r.type_label) +
-    row('Date', fmtDate(r.date_evenement)) +
-    row('Horaire', r.slot_label) +
-    row('Salle', r.space_label)
-  )}
-  ${ornament()}
-  <p style="font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:15px;color:#9A8878;text-align:center">
-    Merci de votre confiance. Nous mettons tout en œuvre pour faire<br>
-    de votre événement un moment d'exception.
-  </p>
-`);
+  ${infoTable(eventRows(r))}
+  ${para(`Pour toute question${tel()}.`)}
+`, { preheader: `Demande reçue — réf. ${r.reference}` });
 
 const tplAlerteEquipe = (r) => layout(`
-  <div style="background:#221C14;border-radius:2px;padding:16px 20px;margin-bottom:24px">
-    <p style="margin:0;font-family:Cinzel,'Times New Roman',serif;font-size:12px;font-weight:700;color:#C9A84C;letter-spacing:2px;text-transform:uppercase">
-      🔔 &nbsp;Nouvelle demande reçue
-    </p>
-    <p style="margin:4px 0 0;font-family:'Cormorant Garamond',Georgia,serif;font-size:15px;color:rgba(201,168,76,.7);font-style:italic">
-      Référence : ${r.reference}
-    </p>
-  </div>
+  ${title('Nouvelle demande reçue')}
+  ${refBadge(r.reference)}
   ${infoTable(
-    row('Client', `${r.prenom} ${r.nom}`) +
-    row('Téléphone', r.telephone) +
-    row('Email', r.email) +
-    row('Événement', r.type_label) +
-    row('Date', fmtDate(r.date_evenement)) +
-    row('Horaire', r.slot_label) +
-    row('Salle', r.space_label) +
-    row('Message', r.message_client)
+    row('Client', `${esc(r.prenom)} ${esc(r.nom)}`) + row('Téléphone', esc(r.telephone)) + row('Email', esc(r.email)) +
+    eventRows(r) + row('Message', esc(r.message_client))
   )}
-  ${note('Connectez-vous au CRM pour traiter cette demande.')}
-`, { subtitle: 'Notification interne' });
+  ${baseUrl() ? cta(`${baseUrl()}/crm`, 'Ouvrir le CRM') : note('Connectez-vous au CRM pour traiter cette demande.')}
+`, { subtitle: 'Notification interne', internal: true });
+
+// Tableau financier (lignes fournies par l'appelant via row())
+const moneyTable = (r, lignesHtml) => `
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid ${C.line};margin:22px 0 8px">
+    ${lignesHtml}
+    ${r.remise_calculee > 0 ? row(`Remise${r.remise_label ? ` — ${esc(r.remise_label)}` : ''}`, `– ${fmtEur(r.remise_calculee)}`) : ''}
+    <tr>
+      <td style="padding:16px 0 6px;font-family:${F.sans};font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:${C.ink};font-weight:bold">Total</td>
+      <td style="padding:16px 0 6px;font-family:${F.serif};font-size:26px;color:${C.ink};text-align:right">${fmtEur(r.total)}</td>
+    </tr>
+    ${r.acompte_montant > 0 ? `<tr>
+      <td style="padding:2px 0 0;font-family:${F.sans};font-size:13px;color:${C.soft}">Acompte à la réservation</td>
+      <td style="padding:2px 0 0;font-family:${F.sans};font-size:14px;color:${C.gold};font-weight:bold;text-align:right">${fmtEur(r.acompte_montant)}</td>
+    </tr>` : ''}
+  </table>`;
 
 const tplDevis = (r, lignesHtml, sigUrl = null) => layout(`
+  ${title('Votre devis')}
   ${hello(r)}
-  <p style="font-size:16px;color:#2A2117;margin:0 0 8px">
-    Veuillez trouver ci-dessous votre devis. Le document complet est joint en PDF à cet email.
-  </p>
+  ${para('Nous avons le plaisir de vous adresser notre proposition pour votre événement. Le devis complet est joint à ce message au format PDF.')}
   ${refBadge(r.reference)}
-  ${infoTable(
-    row('Événement', r.type_label) +
-    row('Date', fmtDate(r.date_evenement)) +
-    row('Horaire', r.slot_label) +
-    row('Salle', r.space_label) +
-    (r.nombre_personnes ? row('Invités', `${r.nombre_personnes} personnes`) : '')
-  )}
-  <!-- Tableau financier -->
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #E8E0D0;border-collapse:collapse;margin:0 0 24px">
-    ${lignesHtml}
-    ${r.remise_calculee > 0 ? `
-    <tr>
-      <td style="padding:10px 14px;border-bottom:1px solid #E8E0D0;font-family:'Cormorant Garamond',Georgia,serif;font-size:14px;color:#9A8878;font-style:italic">
-        Remise${r.remise_label ? ` — ${r.remise_label}` : ''}
-      </td>
-      <td style="padding:10px 14px;border-bottom:1px solid #E8E0D0;font-family:'Cormorant Garamond',Georgia,serif;font-size:14px;color:#9A8878;text-align:right">
-        – ${fmtEur(r.remise_calculee)}
-      </td>
-    </tr>` : ''}
-    <tr style="background:#221C14">
-      <td style="padding:14px 16px;font-family:Cinzel,'Times New Roman',serif;font-size:11px;font-weight:700;color:#C9A84C;letter-spacing:1.5px;text-transform:uppercase">
-        Total TTC
-      </td>
-      <td style="padding:14px 16px;font-family:Cinzel,'Times New Roman',serif;font-size:22px;font-weight:700;color:#C9A84C;text-align:right;letter-spacing:1px">
-        ${fmtEur(r.total)}
-      </td>
-    </tr>
-    ${r.acompte_montant > 0 ? `
-    <tr style="background:#F4EEE2">
-      <td style="padding:10px 16px;font-family:'Cormorant Garamond',Georgia,serif;font-size:14px;color:#6B5744;font-style:italic">
-        Acompte à la réservation
-      </td>
-      <td style="padding:10px 16px;font-family:'Cormorant Garamond',Georgia,serif;font-size:14px;color:#B58B45;font-weight:600;text-align:right">
-        ${fmtEur(r.acompte_montant)}
-      </td>
-    </tr>` : ''}
-  </table>
-  ${sigUrl ? `
-  <!-- ── CTA Signature intégré ─────────────────────────────────────── -->
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#221C14;border-radius:4px;margin:0 0 28px">
-    <tr>
-      <td style="padding:32px 32px 24px;text-align:center">
-        <p style="margin:0 0 4px;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:13px;color:rgba(181,139,69,.6);letter-spacing:1px">
-          Prochaine étape
-        </p>
-        <p style="margin:0 0 20px;font-family:Cinzel,'Times New Roman',serif;font-size:15px;font-weight:700;color:#C9A84C;letter-spacing:2px;text-transform:uppercase">
-          Accepter &amp; signer votre devis
-        </p>
-        <p style="margin:0 0 24px;font-family:'Cormorant Garamond',Georgia,serif;font-size:15px;color:rgba(244,238,226,.75);line-height:1.6">
-          En un clic, lisez les conditions générales, acceptez le devis<br>et apposez votre signature électronique.
-        </p>
-        <a href="${sigUrl}" style="display:inline-block;background:#B58B45;color:#221C14;font-family:Cinzel,'Times New Roman',serif;font-size:12px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;text-decoration:none;padding:18px 48px;border-radius:2px">
-          ✍️ &nbsp; Lire, accepter et signer
-        </a>
-        <p style="margin:18px 0 0;font-family:'Cormorant Garamond',Georgia,serif;font-size:12px;color:rgba(181,139,69,.45);font-style:italic">
-          Ce lien est valable 7 jours &nbsp;·&nbsp; Sécurisé &amp; confidentiel
-        </p>
-      </td>
-    </tr>
-  </table>` : ''}
-  ${note(`⏱ Ce devis est valable <strong>15 jours</strong>. La réservation est ferme à réception de l'acompte et du contrat signé.`)}
-  <p style="font-size:15px;color:#6B5744;margin:0">
-    Pour toute question${getSetting('org_telephone') ? `, contactez-nous au <strong style="color:#221C14">${getSetting('org_telephone')}</strong>` : ', n\'hésitez pas à nous contacter'}.
-  </p>
-`);
+  ${infoTable(eventRows(r) + (r.nombre_personnes ? row('Invités', `${r.nombre_personnes} personnes`) : ''))}
+  ${moneyTable(r, lignesHtml)}
+  ${sigUrl ? `${cta(sigUrl, 'Lire, accepter et signer')}
+  <p style="margin:-14px 0 22px;text-align:center;font-family:${F.sans};font-size:12px;color:${C.mute}">Signature électronique sécurisée · lien valable 7 jours</p>` : ''}
+  ${note('Ce devis est valable <strong>15 jours</strong>. La réservation devient ferme à réception de l\'acompte et du contrat signé.')}
+  ${para(`Pour toute question${tel()}.`)}
+`, { preheader: `Devis ${fmtEur(r.total)} — réf. ${r.reference}` });
 
 const tplConfirmation = (r) => layout(`
+  ${title('Votre réservation est confirmée')}
   ${hello(r)}
-  <!-- Bloc confirmation -->
-  <div style="background:#221C14;border-radius:2px;padding:28px 24px;text-align:center;margin:20px 0">
-    <p style="margin:0 0 8px;font-size:36px">🎊</p>
-    <p style="margin:0 0 6px;font-family:Cinzel,'Times New Roman',serif;font-size:16px;font-weight:700;color:#C9A84C;letter-spacing:1.5px;text-transform:uppercase">
-      Votre réservation est confirmée
-    </p>
-    <p style="margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:14px;color:rgba(181,139,69,.65)">
-      Référence : <strong style="font-family:Cinzel,serif;font-style:normal;color:#E8D08A;letter-spacing:2px">${r.reference}</strong>
-    </p>
-  </div>
-  ${infoTable(
-    row('Événement', r.type_label) +
-    row('Date', fmtDate(r.date_evenement)) +
-    row('Horaire', r.slot_label) +
-    row('Salle', r.space_label)
-  )}
-  ${ornament()}
-  <p style="font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:16px;color:#2A2117;text-align:center;margin:0">
-    Notre équipe vous contactera pour finaliser les détails.<br>
-    Nous avons hâte de vous accueillir.
-  </p>
-`);
+  ${para('C\'est avec grand plaisir que nous vous confirmons la réservation de votre événement. La date vous est désormais réservée.')}
+  ${refBadge(r.reference)}
+  ${infoTable(eventRows(r))}
+  ${para('Notre équipe reviendra vers vous pour préparer ensemble le déroulé de la réception. Nous avons hâte de vous accueillir.')}
+`, { preheader: `Réservation confirmée — ${fmtDate(r.date_evenement)}` });
 
 const tplLienPaiement = (r, montant, lien, description) => layout(`
+  ${title('Votre lien de paiement')}
   ${hello(r)}
-  <p style="font-size:16px;color:#2A2117;margin:0 0 24px">
-    Vous pouvez régler votre ${description || 'paiement'} en ligne en toute sécurité via HelloAsso.
-  </p>
-  <!-- Montant -->
-  <div style="background:#221C14;border-radius:2px;padding:28px 24px;text-align:center;margin:0 0 24px">
-    <p style="margin:0 0 6px;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:12px;color:rgba(181,139,69,.65);text-transform:uppercase;letter-spacing:1px">
-      Montant à régler
-    </p>
-    <p style="margin:0;font-family:Cinzel,'Times New Roman',serif;font-size:38px;font-weight:700;color:#C9A84C;letter-spacing:1px">
-      ${fmtEur(montant)}
-    </p>
-    ${description ? `<p style="margin:8px 0 0;font-family:'Cormorant Garamond',Georgia,serif;font-size:14px;color:rgba(181,139,69,.6);font-style:italic">${description}</p>` : ''}
-  </div>
-  ${cta(lien, '💳 &nbsp;Régler en ligne')}
-  <p style="font-family:'Cormorant Garamond',Georgia,serif;font-size:13px;color:#9A8878;font-style:italic;text-align:center;margin:0">
-    Paiement sécurisé via HelloAsso — réf.&nbsp;<strong style="font-family:Cinzel,serif;font-style:normal;font-size:11px;letter-spacing:1px">${r.reference}</strong>
-  </p>
-`);
+  ${para('Vous pouvez effectuer votre règlement en ligne, en toute sécurité, grâce au lien ci-dessous.')}
+  ${amountBox('Montant à régler', fmtEur(montant), esc(description || ''))}
+  ${cta(lien, 'Régler en ligne')}
+  <p style="margin:0;text-align:center;font-family:${F.sans};font-size:12px;color:${C.mute}">Paiement sécurisé via HelloAsso · réf. ${r.reference}</p>
+`, { preheader: `${fmtEur(montant)} à régler — réf. ${r.reference}` });
 
 const tplRelance = (r, p) => layout(`
+  ${title('Rappel de règlement')}
   ${hello(r)}
-  <p style="font-size:16px;color:#2A2117;margin:0 0 20px">
-    Nous vous contactons au sujet de votre événement du
-    <strong>${fmtDate(r.date_evenement)}</strong>
-    (réf.&nbsp;<strong style="font-family:Cinzel,serif;font-size:13px;letter-spacing:1px;color:#221C14">${r.reference}</strong>).
-  </p>
-  <!-- Paiement dû -->
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4EEE2;border:1px solid #D8CFC2;border-left:3px solid #B58B45;border-radius:0 2px 2px 0;margin:0 0 24px">
-    <tr>
-      <td style="padding:18px 20px">
-        <p style="margin:0 0 4px;font-family:Cinzel,'Times New Roman',serif;font-size:11px;font-weight:700;color:#9A8878;letter-spacing:2px;text-transform:uppercase">
-          ${p.libelle || (p.type === 'acompte' ? 'Acompte' : 'Solde')}
-        </p>
-        <p style="margin:0 0 4px;font-family:Cinzel,'Times New Roman',serif;font-size:26px;font-weight:700;color:#221C14;letter-spacing:1px">
-          ${fmtEur(p.montant)}
-        </p>
-        ${p.date_echeance ? `<p style="margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:14px;color:#6B5744">Échéance : <strong>${fmtDate(p.date_echeance)}</strong></p>` : ''}
-      </td>
-    </tr>
-  </table>
-  ${p.lien_paiement
-    ? cta(p.lien_paiement, '💳 &nbsp;Régler maintenant')
-    : '<p style="font-size:15px;color:#6B5744">Merci de procéder au règlement ou de nous contacter directement.</p>'}
-  <p style="font-family:\'Cormorant Garamond\',Georgia,serif;font-size:13px;color:#9A8878;font-style:italic;text-align:center;margin:20px 0 0">
-    Si le règlement a déjà été effectué, merci d'ignorer ce message.
-  </p>
-`);
+  ${para(`Nous nous permettons de vous rappeler l'échéance ci-dessous concernant votre événement du <strong>${fmtDate(r.date_evenement)}</strong>.`)}
+  ${refBadge(r.reference)}
+  ${amountBox(esc(p.libelle || (p.type === 'acompte' ? 'Acompte' : 'Solde')), fmtEur(p.montant), p.date_echeance ? `Échéance : ${fmtDate(p.date_echeance)}` : '')}
+  ${p.lien_paiement ? cta(p.lien_paiement, 'Régler maintenant') : para(`Vous pouvez procéder au règlement par virement, chèque ou espèces. Pour toute question${tel()}.`)}
+  <p style="margin:18px 0 0;text-align:center;font-family:${F.sans};font-size:12.5px;color:${C.mute}">Si votre règlement a déjà été effectué, merci de ne pas tenir compte de ce message.</p>
+`, { preheader: `${fmtEur(p.montant)} — réf. ${r.reference}` });
 
 const tplBienvenue = (email, tempPassword, roleLabel) => layout(`
-  <p style="font-size:16px;color:#2A2117;margin:0 0 20px">Bonjour,</p>
-  <p style="font-size:16px;color:#2A2117;margin:0 0 24px">
-    Un accès au CRM <strong>Salons d'Honneur Beth Menahem</strong> a été créé pour vous avec le rôle <strong>${roleLabel}</strong>.
-  </p>
-  ${infoTable(
-    row('Identifiant', `<strong>${email}</strong>`) +
-    row('Rôle', roleLabel)
-  )}
-  <p style="font-family:Cinzel,'Times New Roman',serif;font-size:10px;font-weight:700;color:#9A8878;letter-spacing:2px;text-transform:uppercase;margin:0 0 10px">
-    Mot de passe temporaire
-  </p>
-  <div style="background:#221C14;border-radius:2px;padding:22px;text-align:center;margin:0 0 20px">
-    <p style="margin:0;font-family:Cinzel,'Times New Roman',serif;font-size:28px;font-weight:700;color:#C9A84C;letter-spacing:5px">
-      ${tempPassword}
-    </p>
-  </div>
-  ${note('⚠️ Ce mot de passe est temporaire. Vous devrez en définir un nouveau à la première connexion.')}
-`, { subtitle: 'Bienvenue dans le CRM' });
+  ${title('Votre accès au CRM')}
+  ${para(`Un accès vous a été créé avec le rôle <strong>${esc(roleLabel)}</strong>.`)}
+  ${infoTable(row('Identifiant', `<strong>${esc(email)}</strong>`) + row('Rôle', esc(roleLabel)))}
+  ${amountBox('Mot de passe temporaire', `<span style="font-family:Consolas,Menlo,monospace;font-size:24px;letter-spacing:3px">${esc(tempPassword)}</span>`)}
+  ${baseUrl() ? cta(`${baseUrl()}/crm`, 'Se connecter') : ''}
+  ${note('Ce mot de passe est temporaire : vous devrez en choisir un nouveau à la première connexion.')}
+`, { subtitle: 'Espace de gestion', internal: true });
 
 const tplResetPassword = (user, resetUrl) => layout(`
-  <p style="font-family:'Cormorant Garamond',Georgia,serif;font-size:18px;font-style:italic;color:#2A2117;margin:0 0 20px">
-    Bonjour <strong style="font-style:normal">${user.prenom || user.nom || user.email}</strong>,
-  </p>
-  <p style="font-size:16px;color:#2A2117;margin:0 0 8px">
-    Vous avez demandé la réinitialisation de votre mot de passe.
-  </p>
-  <p style="font-size:16px;color:#6B5744;margin:0 0 28px">
-    Cliquez sur le bouton ci-dessous pour en choisir un nouveau :
-  </p>
-  ${cta(resetUrl, '🔑 &nbsp;Réinitialiser mon mot de passe')}
-  ${note('⏱ Ce lien est valable <strong>1 heure</strong>. Si vous n\'êtes pas à l\'origine de cette demande, ignorez simplement cet email.')}
-  <p style="font-size:11px;color:#bbb;word-break:break-all;margin:16px 0 0">
-    Lien alternatif : <a href="${resetUrl}" style="color:#9A8878">${resetUrl}</a>
-  </p>
-`);
+  ${title('Réinitialisation du mot de passe')}
+  ${para(`Bonjour ${esc(user.prenom || user.nom || user.email)},`)}
+  ${para('Vous avez demandé à réinitialiser votre mot de passe. Cliquez sur le bouton ci-dessous pour en choisir un nouveau.')}
+  ${cta(resetUrl, 'Choisir un nouveau mot de passe')}
+  ${note('Ce lien est valable <strong>1 heure</strong>. Si vous n\'êtes pas à l\'origine de cette demande, ignorez simplement ce message.')}
+  <p style="font-family:${F.sans};font-size:11px;color:${C.mute};word-break:break-all;margin:16px 0 0">Lien direct : <a href="${resetUrl}" style="color:${C.mute}">${resetUrl}</a></p>
+`, { subtitle: 'Espace de gestion', internal: true });
 
 const tplDemandeSignature = (r, sigUrl) => layout(`
+  ${title('Votre devis est prêt à être signé')}
   ${hello(r)}
-  <p style="font-size:16px;color:#2A2117;margin:0 0 8px">
-    Votre devis est prêt. Lisez-le attentivement et acceptez-le en apposant votre signature électronique directement en ligne.
-  </p>
+  ${para('Prenez le temps de le lire, puis acceptez-le en apposant votre signature électronique directement en ligne.')}
   ${refBadge(r.reference)}
-  ${infoTable(
-    row('Événement', r.type_label) +
-    row('Date', fmtDate(r.date_evenement)) +
-    row('Salle', r.space_label) +
-    row('Total', `<span style="font-family:Cinzel,serif;font-size:18px;font-weight:700;color:#221C14">${fmtEur(r.total)}</span>`)
-  )}
-  <!-- CTA signature -->
-  <div style="background:#221C14;border-radius:2px;padding:28px 32px;text-align:center;margin:28px 0">
-    <p style="margin:0 0 6px;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:14px;color:rgba(181,139,69,.65)">
-      En un seul geste
-    </p>
-    <p style="margin:0 0 20px;font-family:Cinzel,'Times New Roman',serif;font-size:14px;font-weight:700;color:#C9A84C;letter-spacing:1.5px;text-transform:uppercase">
-      Accepter &amp; signer votre devis
-    </p>
-    <a href="${sigUrl}" style="display:inline-block;background:#B58B45;color:#221C14;font-family:Cinzel,'Times New Roman',serif;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-decoration:none;padding:18px 40px;border-radius:2px">
-      ✍️ &nbsp;Lire, accepter et signer
-    </a>
-    <p style="margin:16px 0 0;font-family:'Cormorant Garamond',Georgia,serif;font-size:12px;color:rgba(181,139,69,.5);font-style:italic">
-      Ce lien est valable 7 jours — Le devis complet est également joint en PDF
-    </p>
-  </div>
-  ${note(`Pour toute question${getSetting('org_telephone') ? `, contactez-nous au <strong>${getSetting('org_telephone')}</strong>` : ''}.`)}
-`);
+  ${infoTable(row('Événement', esc(r.type_label)) + row('Date', fmtDate(r.date_evenement)) + row('Salle', esc(r.space_label)) + row('Total', `<strong>${fmtEur(r.total)}</strong>`))}
+  ${cta(sigUrl, 'Lire, accepter et signer')}
+  <p style="margin:-14px 0 0;text-align:center;font-family:${F.sans};font-size:12px;color:${C.mute}">Lien valable 7 jours · le devis complet est joint en PDF</p>
+`, { preheader: `À signer — réf. ${r.reference}` });
 
 const tplSignatureConfirmee = (r, who = 'client') => layout(`
-  <div style="background:#221C14;border-radius:2px;padding:20px 24px;margin-bottom:24px">
-    <p style="margin:0 0 6px;font-size:28px">${who === 'client' ? '🎉' : '✅'}</p>
-    <p style="margin:0 0 4px;font-family:Cinzel,'Times New Roman',serif;font-size:13px;font-weight:700;color:#C9A84C;letter-spacing:1.5px;text-transform:uppercase">
-      ${who === 'client' ? 'Signature client reçue' : 'Devis contresigné'}
-    </p>
-    <p style="margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:14px;color:rgba(181,139,69,.65);font-style:italic">
-      Devis <strong style="font-family:Cinzel,serif;font-style:normal;color:#E8D08A;letter-spacing:1.5px;font-size:12px">${r.reference}</strong>
-      — signé ${who === 'client' ? `par <strong>${r.prenom} ${r.nom}</strong>` : 'par l\'équipe'}
-    </p>
-  </div>
+  ${title(who === 'client' ? 'Le client a signé son devis' : 'Devis contresigné')}
+  ${refBadge(r.reference)}
+  ${infoTable(row('Client', `${esc(r.prenom)} ${esc(r.nom)}`) + row('Événement', esc(r.type_label)) + row('Date', fmtDate(r.date_evenement)) + row('Salle', esc(r.space_label)) + row('Total', fmtEur(r.total)))}
+  ${baseUrl() ? cta(`${baseUrl()}/crm`, 'Ouvrir le CRM') : note('Connectez-vous au CRM pour traiter la suite.')}
+`, { subtitle: 'Notification interne', internal: true });
+
+// Reçu de paiement : ce qui vient d'être reçu + où en est le règlement
+const tplRecu = (r, pay, sum) => layout(`
+  ${title('Nous avons bien reçu votre règlement')}
+  ${hello(r)}
+  ${para(`Nous vous remercions pour votre versement concernant votre événement du <strong>${fmtDate(r.date_evenement)}</strong>.`)}
+  ${refBadge(r.reference)}
+  ${amountBox('Montant reçu', fmtEur(pay.montant), `${esc(pay.libelle || 'Versement')} · ${esc(pay.moyen || '')} · ${fmtDate(pay.date)}`)}
   ${infoTable(
-    row('Client', `${r.prenom} ${r.nom}`) +
-    row('Événement', r.type_label) +
-    row('Date', fmtDate(r.date_evenement)) +
-    row('Salle', r.space_label) +
-    row('Total', fmtEur(r.total))
+    row('Total de la prestation', fmtEur(sum.total)) +
+    row('Déjà réglé', `<strong style="color:${C.green}">${fmtEur(sum.encaisse)}</strong>`) +
+    row('Reste à régler', sum.reste > 0 ? `<strong>${fmtEur(sum.reste)}</strong>` : `<strong style="color:${C.green}">Soldé — merci !</strong>`)
   )}
-  ${note('Connectez-vous au CRM pour traiter la suite.')}
-`, { subtitle: 'Notification interne' });
+  ${sum.reste > 0 ? note('Le solde restant vous sera rappelé avant votre événement. Ce message tient lieu de reçu.') : note('Votre prestation est intégralement réglée. Ce message tient lieu de reçu.')}
+`, { preheader: `Reçu de ${fmtEur(pay.montant)} — réf. ${r.reference}` });
+
+// Envoi de pièces (devis, contrat, facture…) en pièces jointes
+const DOC_LABELS = { devis: 'Devis', contrat: 'Contrat', assurance: "Attestation d'assurance", facture: 'Facture', cerfa: 'Reçu fiscal', autre: 'Document' };
+const tplDocuments = (r, docs, message = '') => layout(`
+  ${title(docs.length > 1 ? 'Vos documents' : 'Votre document')}
+  ${hello(r)}
+  ${message.trim()
+    ? message.trim().split(/\n{2,}/).map(p => para(esc(p).replace(/\n/g, '<br>'))).join('')
+    : para(`Veuillez trouver en pièce${docs.length > 1 ? 's' : ''} jointe${docs.length > 1 ? 's' : ''} ${docs.length > 1 ? 'les documents relatifs' : 'le document relatif'} à votre événement du <strong>${fmtDate(r.date_evenement)}</strong>.`)}
+  ${refBadge(r.reference)}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0;border-top:1px solid ${C.line}">
+    ${docs.map(d => `<tr>
+      <td style="padding:12px 0;border-bottom:1px solid ${C.line};font-family:${F.sans};font-size:15px;color:${C.ink}">${DOC_LABELS[d.type] || 'Document'}</td>
+      <td style="padding:12px 0;border-bottom:1px solid ${C.line};font-family:${F.sans};font-size:12.5px;color:${C.mute};text-align:right">${esc(d.original_name || '')}</td>
+    </tr>`).join('')}
+  </table>
+  ${para(`Pour toute question${getSetting('org_telephone') ? `, vous pouvez nous joindre au <strong>${esc(getSetting('org_telephone'))}</strong>` : ', nous restons à votre disposition'}.`)}
+`, { preheader: `${docs.length} pièce${docs.length > 1 ? 's' : ''} jointe${docs.length > 1 ? 's' : ''} — réf. ${r.reference}` });
+
+// Remerciement après l'événement (texte personnalisable dans Configuration › Paramètres)
+const tplRemerciement = (r) => {
+  const txt = (getSetting('mail_remerciement', '') || '').trim() ||
+    "Toute notre équipe vous remercie de nous avoir fait confiance pour votre événement.\n\nNous espérons que cette journée a été à la hauteur de vos attentes et qu'elle restera un très beau souvenir pour vous et vos invités.\n\nCe fut un réel plaisir de vous accueillir. Nous serons heureux de vous recevoir à nouveau pour vos prochaines célébrations.";
+  return layout(`
+  ${title('Merci de votre confiance')}
+  ${hello(r)}
+  ${txt.split(/\n{2,}/).map(p => para(esc(p).replace(/\n/g, '<br>'))).join('')}
+  ${ornament()}
+  <p style="margin:0;text-align:center;font-family:${F.serif};font-style:italic;font-size:15px;color:${C.soft}">
+    ${esc(r.type_label || 'Votre événement')} · ${fmtDate(r.date_evenement)}
+  </p>
+`, { preheader: 'Toute notre équipe vous remercie.' });
+};
 
 module.exports = {
   sendMail, tplConfirmDemande, tplAlerteEquipe, tplDevis, tplConfirmation,
   tplLienPaiement, tplRelance, tplBienvenue, tplResetPassword,
-  tplDemandeSignature, tplSignatureConfirmee, row,
+  tplDemandeSignature, tplSignatureConfirmee, tplRecu, tplDocuments, tplRemerciement, row,
 };
