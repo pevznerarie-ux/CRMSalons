@@ -27,3 +27,6 @@ data/db.json
 *.log
 .DS_Store
 Thumbs.db
+
+# Données du mode test local (node scripts/dev-test.js)
+.devdata/

@@ -36,7 +36,7 @@ function confirmDialog(title,text,okLabel,cb){
   document.getElementById('confirmTitle').textContent=title;
   document.getElementById('confirmText').innerHTML=text;
   const btn=document.getElementById('confirmOkBtn');btn.textContent=okLabel||'Confirmer';
-  btn.onclick=async()=>{try{await cb();UI.closeModal('confirmDialog');}catch(e){toast('❌ '+e.message,'error');}};
+  btn.onclick=async()=>{try{await cb();UI.closeModal('confirmDialog');}catch(e){toast(''+e.message,'error');}};
   UI.openModal('confirmDialog');
 }
 
@@ -101,7 +101,7 @@ document.getElementById('forgotForm').addEventListener('submit', async e => {
     await fetch('/api/auth/forgot-password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: document.getElementById('forgotEmail').value }) });
     err.style.color = '#276749'; err.style.display = 'block';
-    err.textContent = '✅ Si cet email existe, vous recevrez un lien d\'ici quelques minutes.';
+    err.textContent = 'Si cet email existe, vous recevrez un lien d\'ici quelques minutes.';
   } catch { err.style.color = '#C53030'; err.textContent = 'Erreur réseau.'; err.style.display = 'block'; btn.disabled = false; }
 });
 
@@ -117,7 +117,7 @@ document.getElementById('resetForm').addEventListener('submit', async e => {
     const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Lien invalide');
     history.replaceState(null, '', location.pathname);
     window._resetToken = null;
-    err.style.color = '#276749'; err.textContent = '✅ Mot de passe mis à jour. Vous pouvez vous connecter.'; err.style.display = 'block';
+    err.style.color = '#276749'; err.textContent = 'Mot de passe mis à jour. Vous pouvez vous connecter.'; err.style.display = 'block';
     setTimeout(showLogin, 2000);
   } catch (ex) { err.textContent = ex.message; err.style.display = 'block'; }
 });
@@ -129,7 +129,7 @@ document.getElementById('forcePwForm').addEventListener('submit', async e => {
   if (nw.length < 6) { err.textContent = 'Minimum 6 caractères.'; err.style.display = 'block'; return; }
   try {
     await api('PUT', '/password', { newPass: nw });
-    toast('✅ Mot de passe créé');
+    toast('Mot de passe créé');
     document.getElementById('forcePwScreen').style.display = 'none';
     document.getElementById('loginScreen').style.display = 'flex';
     TOKEN = ''; localStorage.removeItem('crm_token'); sessionStorage.removeItem('crm_token');
@@ -191,18 +191,18 @@ const Dash={
   async load(){
     const s=await api('GET','/stats');
     const cards=[
-      ['📋',s.total,'Total','#EBF8FF'],['📨',s.demandes,'Demandes','#EBF8FF'],
-      ['📄',s.devis,'Devis envoyés','#FAF5FF'],['✅',s.confirmes,'Confirmés','#F0FFF4'],
-      ['📈',s.taux_conversion+'%','Conversion','#FFFBEB'],
-      ['💰',fmtEur(s.ca_confirme),'CA confirmé','#FFFBEB'],
-      ['🏦',fmtEur(s.encaisse),'Encaissé','#F0FFF4'],
-      ['⏳',fmtEur(s.a_encaisser),'À encaisser','#FFF5F5'],
+      ['',s.total,'Total','#EBF8FF'],['',s.demandes,'Demandes','#EBF8FF'],
+      ['',s.devis,'Devis envoyés','#FAF5FF'],['',s.confirmes,'Confirmés','#F0FFF4'],
+      ['',s.taux_conversion+'%','Conversion','#FFFBEB'],
+      ['',fmtEur(s.ca_confirme),'CA confirmé','#FFFBEB'],
+      ['',fmtEur(s.encaisse),'Encaissé','#F0FFF4'],
+      ['',fmtEur(s.a_encaisser),'À encaisser','#FFF5F5'],
     ];
     document.getElementById('statsGrid').innerHTML=cards.map(c=>`<div class="stat-card"><div class="stat-icon" style="background:${c[3]}">${c[0]}</div><div><div class="stat-num">${c[1]}</div><div class="stat-label">${c[2]}</div></div></div>`).join('');
     document.getElementById('pendingBadge').textContent=s.demandes+' demande(s)';
     const ne=document.getElementById('nextEvents');
     ne.innerHTML=s.next_events.length?s.next_events.map(r=>`<div class="event-row"><div class="ev-date">${fmtDate(r.date_evenement)}</div><div style="flex:1"><div class="ev-name">${UI.esc(r.prenom)} ${UI.esc(r.nom)}</div><div class="ev-type">${UI.esc(r.type_label)} · ${UI.esc(r.space_label)}</div></div>${statutBadge(r.statut)}<button class="btn btn-ghost btn-sm" onclick="Res.open(${r.id})">Ouvrir</button></div>`).join(''):'<div class="empty-state">Aucun événement à venir</div>';
-    document.getElementById('retardsList').innerHTML=s.retards?`<div class="alert alert-err">⚠️ <b>${s.retards}</b> paiement(s) en retard — total <b>${fmtEur(s.retards_montant)}</b></div><button class="btn btn-gold btn-sm" onclick="document.querySelector('[data-page=payments]').click()">Voir les paiements</button>`:'<div class="empty-state">Aucun retard 👍</div>';
+    document.getElementById('retardsList').innerHTML=s.retards?`<div class="alert alert-err">⚠️ <b>${s.retards}</b> paiement(s) en retard — total <b>${fmtEur(s.retards_montant)}</b></div><button class="btn btn-gold btn-sm" onclick="document.querySelector('[data-page=payments]').click()">Voir les paiements</button>`:'<div class="empty-state">Aucun retard </div>';
   }
 };
 
@@ -318,13 +318,13 @@ const Res={
       <td><strong>${fmtEur(r.total)}</strong></td>
       <td>${r._encaisse!=null?fmtEur(r._encaisse):'—'}</td>
       <td>${statutBadge(r.statut)}</td>
-      <td><div style="display:flex;gap:6px"><button class="btn btn-ghost btn-sm btn-icon" onclick="Res.open(${r.id})" title="Ouvrir">✏️</button>
-      ${can()?`<button class="btn btn-red btn-sm btn-icon" onclick="Res.del(${r.id},'${r.reference}')" title="Supprimer">🗑️</button>`:''}</div></td>
+      <td><div style="display:flex;gap:6px"><button class="btn btn-ghost btn-sm btn-icon" onclick="Res.open(${r.id})" title="Ouvrir">${ic('edit',15)}</button>
+      ${can()?`<button class="btn btn-red btn-sm btn-icon" onclick="Res.del(${r.id},'${r.reference}')" title="Supprimer">${ic('trash',15)}</button>`:''}</div></td>
     </tr>`).join('');
     const pages=Math.ceil(RES_CACHE.length/RES_PAGE_SIZE);
     pg.innerHTML=(pages>1?Array.from({length:pages},(_,i)=>`<button class="page-btn ${i+1===resPage?'active':''}" onclick="resPage=${i+1};Res.render()">${i+1}</button>`).join(''):'')+`<span class="page-info">${RES_CACHE.length} résultat(s)</span>`;
   },
-  del(id,ref){confirmDialog('Supprimer la réservation',`Supprimer <b>${ref}</b> ? Action irréversible.`,'Supprimer',async()=>{await api('DELETE','/reservations/'+id);toast('🗑️ Supprimé','info');Res.load();Dash.load();});},
+  del(id,ref){confirmDialog('Supprimer la réservation',`Supprimer <b>${ref}</b> ? Action irréversible.`,'Supprimer',async()=>{await api('DELETE','/reservations/'+id);toast('Supprimé','info');Res.load();Dash.load();});},
   openNew(){ this.current=null; this.renderModal({statut:'demande',source:'telephone',options:[],payments:[],documents:[],activity:[],remise_pct:0}); },
   async open(id){ const r=await api('GET','/reservations/'+id); this.current=r; this.renderModal(r); },
   // … (suite : renderModal + sauvegarde) dans la partie 2

@@ -216,4 +216,9 @@ ensureColumn('reservations', 'signature_staff_nom',"TEXT DEFAULT ''");
 ensureColumn('users', 'reset_token',         "TEXT");
 ensureColumn('users', 'reset_token_expires', "TEXT");
 
+// Encaissements libres + suivi des envois de pièces
+ensureColumn('payments',  'note',    "TEXT DEFAULT ''");
+ensureColumn('documents', 'sent_at', "TEXT");
+ensureColumn('documents', 'sent_to', "TEXT DEFAULT ''");
+
 module.exports = db;
